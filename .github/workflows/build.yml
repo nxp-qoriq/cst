@@ -20,7 +20,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libssl-dev
+          sudo apt-get install -y build-essential pkg-config libssl-dev libjson-c-dev
 
       - name: Toolchain versions
         run: |
@@ -28,10 +28,13 @@ jobs:
           openssl version
 
       - name: Build
-        run: make
+        run: make WITH_JSON=yes
 
       - name: Smoke test
         run: tests/smoke.sh
+
+      - name: Verification test
+        run: tests/verify.sh
 
       - name: Install
         run: |
@@ -62,6 +65,36 @@ jobs:
       - name: Smoke test
         run: tests/smoke.sh
 
+      - name: Verification test
+        run: tests/verify.sh
+
+  build-debian:
+    name: debian testing
+    runs-on: ubuntu-latest
+    container: debian:testing
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y build-essential pkgconf git openssl libssl-dev libjson-c-dev
+          git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v7
+
+      - name: Toolchain versions
+        run: |
+          gcc --version | head -1
+          openssl version
+
+      - name: Build
+        run: CFLAGS=-O2 make WITH_JSON=yes
+
+      - name: Smoke test
+        run: tests/smoke.sh
+
+      - name: Verification test
+        run: tests/verify.sh
+
   build-openssl4:
     name: ubuntu-26.04 (OpenSSL 4.0)
     runs-on: ubuntu-26.04
@@ -75,7 +108,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential perl
+          sudo apt-get install -y build-essential perl pkg-config libjson-c-dev
 
       - name: Cache OpenSSL
         id: cache-openssl
@@ -103,9 +136,35 @@ jobs:
 
       - name: Build
         run: |
-          CFLAGS="-I$OPENSSL_DIR/include" LDFLAGS="-L$OPENSSL_DIR/lib -Wl,-rpath,$OPENSSL_DIR/lib" make
+          CFLAGS="-I$OPENSSL_DIR/include" LDFLAGS="-L$OPENSSL_DIR/lib -Wl,-rpath,$OPENSSL_DIR/lib" make WITH_JSON=yes
           ldd create_hdr_isbc gen_keys | grep libcrypto.so.4
 
       - name: Smoke test
         run: |
           PATH=$OPENSSL_DIR/bin:$PATH LD_LIBRARY_PATH=$OPENSSL_DIR/lib tests/smoke.sh
+
+      - name: Verification test
+        run: |
+          PATH=$OPENSSL_DIR/bin:$PATH LD_LIBRARY_PATH=$OPENSSL_DIR/lib tests/verify.sh
+
+  sanitizers:
+    name: ubuntu-24.04 (ASan, UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libssl-dev libjson-c-dev
+
+      - name: Build
+        run: |
+          CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
+          LDFLAGS="-fsanitize=address,undefined" make WITH_JSON=yes
+
+      - name: Smoke test
+        run: ASAN_OPTIONS=detect_leaks=0 tests/smoke.sh
+
+      - name: Verification test
+        run: ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1 tests/verify.sh

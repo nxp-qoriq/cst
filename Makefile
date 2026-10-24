@@ -34,6 +34,21 @@ endif
 
 LIBS += -lssl -lcrypto -ldl
 
+WITH_JSON ?= auto
+
+with_pkg = $(strip \
+	$(if $(filter-out auto yes no,$($(1))),$(error $(1) must be auto, yes or no)) \
+	$(if $(filter no,$($(1))),no, \
+	$(if $(shell pkg-config --exists "$(2)" 2>/dev/null && echo yes),yes, \
+	$(if $(filter yes,$($(1))),$(error $(1)=yes: pkg-config does not find $(2)), \
+	$(info $(1)=auto: pkg-config does not find $(2), cst_verify is built without $(3))no))))
+
+HAVE_JSON := $(call with_pkg,WITH_JSON,json-c,--json)
+ifeq ($(HAVE_JSON),yes)
+JSON_CFLAGS ?= $(shell pkg-config --cflags json-c)
+JSON_LIBS ?= $(shell pkg-config --libs json-c)
+endif
+
 genkeys_OBJS = gen_keys.o
 genotpmk_OBJS = gen_otpmk_drbg.o
 gendrv_OBJS = gen_drv_drbg.o
@@ -89,6 +104,19 @@ gen_fusescr_OBJS = $(basename $(gen_fusescr_SRCS))
 gen_fusescr_OBJS := $(notdir $(gen_fusescr_OBJS))
 gen_fusescr_OBJS := $(gen_fusescr_OBJS:%=%.o)
 
+VERIFY_JSON_SRCS = tools/verification/verify_json.c
+
+cst_verify_SRCS = $(wildcard common/*.c) \
+		$(wildcard taal/*.c) \
+		$(filter-out $(VERIFY_JSON_SRCS),$(wildcard tools/verification/*.c))
+ifeq ($(HAVE_JSON),yes)
+cst_verify_SRCS += $(VERIFY_JSON_SRCS)
+endif
+
+cst_verify_OBJS = $(basename $(cst_verify_SRCS))
+cst_verify_OBJS := $(notdir $(cst_verify_OBJS))
+cst_verify_OBJS := $(cst_verify_OBJS:%=%.o)
+
 vpath %.c 	common/ taal/ tools/header_generation/ \
 		tools/header_generation/create_hdr_isbc/ tools/header_generation/create_hdr_isbc/taal_api/ \
 		tools/header_generation/create_hdr_esbc/ tools/header_generation/create_hdr_esbc/taal_api/ \
@@ -98,21 +126,24 @@ vpath %.c 	common/ taal/ tools/header_generation/ \
 		tools/pbi_creation/ \
 		tools/signature_generation/ \
 		tools/fuse_provisioning \
+		tools/verification/ \
 
 INCLUDES = 	-Itools/header_generation/create_hdr_isbc/include/ \
 		-Itools/header_generation/create_hdr_esbc/include/ \
 		-Itools/header_generation/create_hdr_pbi/include/ \
 		-Itools/header_generation/create_hdr_cf/include/ \
 		-Itools/fuse_provisioning/include/ \
+		-Itools/verification/include/ \
 		-Itaal/include -Icommon/include \
 		-I$(LIB_HASH_DRBG_INCLUDE_PATH)
 
-CCFLAGS= -g -Wall -Wno-strict-aliasing -Werror $(INCLUDES)
+CCFLAGS= -g -Wall -Wno-strict-aliasing -Werror $(INCLUDES) $(JSON_CFLAGS)
 
 INSTALL_BINARIES = 	create_hdr_isbc create_hdr_esbc \
 			create_hdr_pbi create_hdr_cf \
 			gen_keys gen_otpmk_drbg gen_drv_drbg \
 			gen_sign sign_embed gen_fusescr \
+			cst_verify \
 
 # targets that are not files
 .PHONY: all clean
@@ -156,6 +187,9 @@ gen_drv_drbg: ${gendrv_OBJS} $(LIB_HASH_DRBG)
 
 gen_fusescr: ${gen_fusescr_OBJS}
 	${LD} ${LDFLAGS} -o $@ $^ ${LIBS}
+
+cst_verify: ${cst_verify_OBJS}
+	${LD} ${LDFLAGS} -o $@ $^ ${LIBS} ${JSON_LIBS}
 
 $(LIB_HASH_DRBG):
 	@echo "#########################################"
