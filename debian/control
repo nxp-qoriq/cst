@@ -4,6 +4,7 @@ Priority: optional
 Maintainer: Vincent Jardin <vjardin@free.fr>
 Build-Depends: debhelper-compat (= 13),
                libjson-c-dev,
+               libqoriq-rcw-dev (>= 1.4.0) <!pkg.cst.norcw>,
                libssl-dev,
                openssl <!nocheck>,
                pkgconf

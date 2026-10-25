@@ -6,6 +6,9 @@ on:
   push:
   pull_request:
 
+env:
+  LIBQORIQ_RCW_REF: v1.4.0
+
 jobs:
   build:
     name: ${{ matrix.os }}
@@ -22,13 +25,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libssl-dev libjson-c-dev
 
+      - name: Install libqoriq-rcw from the source
+        run: |
+          sudo apt-get install -y git meson ninja-build pkg-config libmcpp-dev
+          git clone --depth 1 --branch "$LIBQORIQ_RCW_REF" https://github.com/vjardin/libqoriq-rcw "$RUNNER_TEMP/libqoriq-rcw"
+          meson setup "$RUNNER_TEMP/libqoriq-rcw/build" "$RUNNER_TEMP/libqoriq-rcw" --prefix=/usr/local --libdir=lib -Dtests=false -Dman=disabled
+          sudo meson install -C "$RUNNER_TEMP/libqoriq-rcw/build"
+          sudo ldconfig
+
       - name: Toolchain versions
         run: |
           gcc --version | head -1
           openssl version
+          pkg-config --modversion libqoriq-rcw
 
       - name: Build
-        run: make WITH_JSON=yes
+        run: make WITH_JSON=yes WITH_RCW=yes
 
       - name: Smoke test
         run: tests/smoke.sh
@@ -76,7 +88,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y build-essential pkgconf git openssl libssl-dev libjson-c-dev
+          apt-get install -y build-essential pkgconf git openssl libssl-dev libjson-c-dev libqoriq-rcw-dev
           git config --global --add safe.directory '*'
 
       - uses: actions/checkout@v7
@@ -85,9 +97,10 @@ jobs:
         run: |
           gcc --version | head -1
           openssl version
+          pkg-config --modversion libqoriq-rcw
 
       - name: Build
-        run: CFLAGS=-O2 make WITH_JSON=yes
+        run: CFLAGS=-O2 make WITH_JSON=yes WITH_RCW=yes
 
       - name: Smoke test
         run: tests/smoke.sh
@@ -109,6 +122,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential perl pkg-config libjson-c-dev
+
+      - name: Install libqoriq-rcw
+        run: |
+          sudo apt-get install -y git meson ninja-build pkg-config libmcpp-dev
+          git clone --depth 1 --branch "$LIBQORIQ_RCW_REF" https://github.com/vjardin/libqoriq-rcw "$RUNNER_TEMP/libqoriq-rcw"
+          meson setup "$RUNNER_TEMP/libqoriq-rcw/build" "$RUNNER_TEMP/libqoriq-rcw" --prefix=/usr/local --libdir=lib -Dtests=false -Dman=disabled
+          sudo meson install -C "$RUNNER_TEMP/libqoriq-rcw/build"
+          sudo ldconfig
 
       - name: Cache OpenSSL
         id: cache-openssl
@@ -136,7 +157,7 @@ jobs:
 
       - name: Build
         run: |
-          CFLAGS="-I$OPENSSL_DIR/include" LDFLAGS="-L$OPENSSL_DIR/lib -Wl,-rpath,$OPENSSL_DIR/lib" make WITH_JSON=yes
+          CFLAGS="-I$OPENSSL_DIR/include" LDFLAGS="-L$OPENSSL_DIR/lib -Wl,-rpath,$OPENSSL_DIR/lib" make WITH_JSON=yes WITH_RCW=yes
           ldd create_hdr_isbc gen_keys | grep libcrypto.so.4
 
       - name: Smoke test
@@ -158,10 +179,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libssl-dev libjson-c-dev
 
+      - name: Install libqoriq-rcw
+        run: |
+          sudo apt-get install -y git meson ninja-build pkg-config libmcpp-dev
+          git clone --depth 1 --branch "$LIBQORIQ_RCW_REF" https://github.com/vjardin/libqoriq-rcw "$RUNNER_TEMP/libqoriq-rcw"
+          meson setup "$RUNNER_TEMP/libqoriq-rcw/build" "$RUNNER_TEMP/libqoriq-rcw" --prefix=/usr/local --libdir=lib -Dtests=false -Dman=disabled
+          sudo meson install -C "$RUNNER_TEMP/libqoriq-rcw/build"
+          sudo ldconfig
+
       - name: Build
         run: |
           CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
-          LDFLAGS="-fsanitize=address,undefined" make WITH_JSON=yes
+          LDFLAGS="-fsanitize=address,undefined" make WITH_JSON=yes WITH_RCW=yes
 
       - name: Smoke test
         run: ASAN_OPTIONS=detect_leaks=0 tests/smoke.sh

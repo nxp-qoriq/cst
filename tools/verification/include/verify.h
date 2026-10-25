@@ -50,6 +50,8 @@
 enum verify_mode {
 	VERIFY_ESBC,
 	VERIFY_ISBC,
+	VERIFY_PBI,
+	VERIFY_PBL,
 };
 
 enum vr_status {
@@ -84,6 +86,11 @@ struct verify_req {
 	struct verify_blob img[VR_MAX_IMG];
 	int num_img;
 
+	int flash_base_set;
+	uint64_t flash_base;
+	int xip_set;
+	uint64_t xip_base;
+	uint64_t xip_size;
 	uint32_t hdr_size;
 
 	int srk_hash_set;
@@ -219,5 +226,10 @@ int verify_isbc_buffers(struct verify_req *r, int ta30, const char *what,
 			const struct verify_blob *img, int num_img,
 			struct csf_hdr_view *out_hdr, struct srk_view *out_srk,
 			struct sg_entry_view *out_sg);
+
+/* verify_pbi_ta_3_x.c, verify_pbl_ta_3_x.c, built with libqoriq-rcw */
+int vr_has_rcw(void);
+int verify_pbi_ta_3_x(struct verify_req *r, int ta30);
+int verify_pbl_ta_3_x(struct verify_req *r, int ta30);
 
 #endif

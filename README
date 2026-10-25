@@ -22,4 +22,5 @@ Wrapper scripts for invoking the Header creation tools have also been provided:
 
 Optional parts of cst_verify, chosen at build time with auto, yes or no:
 	WITH_JSON	--json report, with json-c
+	WITH_RCW	pbi and pbl modes, with libqoriq-rcw >= 1.4.0
 With auto, the default, a part is built when pkg-config finds its library.

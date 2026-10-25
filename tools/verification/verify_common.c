@@ -41,6 +41,9 @@
 
 __weak int vr_has_json(void) { return 0; }
 __weak void vr_print_json(struct verify_req *r, int checks) { }
+__weak int vr_has_rcw(void) { return 0; }
+__weak int verify_pbi_ta_3_x(struct verify_req *r, int ta30) { return FAILURE; }
+__weak int verify_pbl_ta_3_x(struct verify_req *r, int ta30) { return FAILURE; }
 
 static const uint8_t barker_ta_3_x[BARKER_LEN] = { 0x12, 0x19, 0x20, 0x01 };
 
@@ -203,6 +206,10 @@ const char *vr_mode_name(enum verify_mode m)
 		return "esbc";
 	case VERIFY_ISBC:
 		return "isbc";
+	case VERIFY_PBI:
+		return "pbi";
+	case VERIFY_PBL:
+		return "pbl";
 	}
 	return "?";
 }

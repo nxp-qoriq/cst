@@ -4,6 +4,8 @@
 %global shortcommit %(echo %{commit} | cut -c1-7)
 %global snapdate    20260905
 
+%bcond_with rcw
+
 Name:           cst
 Version:        2.0^%{snapdate}git%{shortcommit}
 Release:        1%{?dist}
@@ -17,6 +19,9 @@ BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  openssl-devel
 BuildRequires:  json-c-devel
+%if %{with rcw}
+BuildRequires:  pkgconfig(libqoriq-rcw) >= 1.4.0
+%endif
 # tests/smoke.sh verifies the signatures with the openssl command
 BuildRequires:  openssl
 Recommends:     openssl
@@ -34,7 +39,7 @@ under %{_datadir}/%{name}.
 %autosetup -n %{name}-%{commit}
 
 %build
-%make_build WITH_JSON=yes
+%make_build WITH_JSON=yes WITH_RCW=%{?with_rcw:yes}%{!?with_rcw:no}
 
 %install
 install -D -m 755 -t %{buildroot}%{_bindir} \

@@ -11,12 +11,13 @@ TOOLS = create_hdr_isbc create_hdr_esbc create_hdr_pbi create_hdr_cf \
 	cst_verify
 WRAPPERS = scripts/uni_sign scripts/uni_pbi scripts/uni_cfsign
 PKGDIR = debian/cst
+WITH_RCW = $(if $(filter pkg.cst.norcw,$(DEB_BUILD_PROFILES)),no,yes)
 
 %:
 	dh $@
 
 override_dh_auto_build:
-	$(MAKE) WITH_JSON=yes
+	$(MAKE) WITH_JSON=yes WITH_RCW=$(WITH_RCW)
 
 override_dh_auto_test:
 	tests/smoke.sh

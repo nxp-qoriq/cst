@@ -35,6 +35,9 @@ endif
 LIBS += -lssl -lcrypto -ldl
 
 WITH_JSON ?= auto
+WITH_RCW ?= auto
+RCW_PKG ?= libqoriq-rcw
+RCW_MIN_VERSION ?= 1.4.0
 
 with_pkg = $(strip \
 	$(if $(filter-out auto yes no,$($(1))),$(error $(1) must be auto, yes or no)) \
@@ -47,6 +50,12 @@ HAVE_JSON := $(call with_pkg,WITH_JSON,json-c,--json)
 ifeq ($(HAVE_JSON),yes)
 JSON_CFLAGS ?= $(shell pkg-config --cflags json-c)
 JSON_LIBS ?= $(shell pkg-config --libs json-c)
+endif
+
+HAVE_RCW := $(call with_pkg,WITH_RCW,$(RCW_PKG) >= $(RCW_MIN_VERSION),the pbi and pbl modes)
+ifeq ($(HAVE_RCW),yes)
+RCW_CFLAGS ?= $(shell pkg-config --cflags $(RCW_PKG))
+RCW_LIBS ?= $(shell pkg-config --libs $(RCW_PKG))
 endif
 
 genkeys_OBJS = gen_keys.o
@@ -105,12 +114,17 @@ gen_fusescr_OBJS := $(notdir $(gen_fusescr_OBJS))
 gen_fusescr_OBJS := $(gen_fusescr_OBJS:%=%.o)
 
 VERIFY_JSON_SRCS = tools/verification/verify_json.c
+VERIFY_RCW_SRCS = tools/verification/verify_pbi_ta_3_x.c \
+		tools/verification/verify_pbl_ta_3_x.c
 
 cst_verify_SRCS = $(wildcard common/*.c) \
 		$(wildcard taal/*.c) \
-		$(filter-out $(VERIFY_JSON_SRCS),$(wildcard tools/verification/*.c))
+		$(filter-out $(VERIFY_JSON_SRCS) $(VERIFY_RCW_SRCS),$(wildcard tools/verification/*.c))
 ifeq ($(HAVE_JSON),yes)
 cst_verify_SRCS += $(VERIFY_JSON_SRCS)
+endif
+ifeq ($(HAVE_RCW),yes)
+cst_verify_SRCS += $(VERIFY_RCW_SRCS)
 endif
 
 cst_verify_OBJS = $(basename $(cst_verify_SRCS))
@@ -137,7 +151,7 @@ INCLUDES = 	-Itools/header_generation/create_hdr_isbc/include/ \
 		-Itaal/include -Icommon/include \
 		-I$(LIB_HASH_DRBG_INCLUDE_PATH)
 
-CCFLAGS= -g -Wall -Wno-strict-aliasing -Werror $(INCLUDES) $(JSON_CFLAGS)
+CCFLAGS= -g -Wall -Wno-strict-aliasing -Werror $(INCLUDES) $(JSON_CFLAGS) $(RCW_CFLAGS)
 
 INSTALL_BINARIES = 	create_hdr_isbc create_hdr_esbc \
 			create_hdr_pbi create_hdr_cf \
@@ -189,7 +203,7 @@ gen_fusescr: ${gen_fusescr_OBJS}
 	${LD} ${LDFLAGS} -o $@ $^ ${LIBS}
 
 cst_verify: ${cst_verify_OBJS}
-	${LD} ${LDFLAGS} -o $@ $^ ${LIBS} ${JSON_LIBS}
+	${LD} ${LDFLAGS} -o $@ $^ ${LIBS} ${JSON_LIBS} ${RCW_LIBS}
 
 $(LIB_HASH_DRBG):
 	@echo "#########################################"
