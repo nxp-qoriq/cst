@@ -51,6 +51,8 @@ static struct option long_options[] = {
 	{"app", required_argument, 0, 'a'},
 	{"app_off", required_argument, 0, 'o'},
 	{"srkh-file", required_argument, 0, 'k'},
+	{"srkh-le", no_argument, &gd.option_srkh_le, 1},
+	{"srkh-be", no_argument, &gd.option_srkh_be, 1},
 	{"help", no_argument, &gd.help_flag, 1},
 	{0, 0, 0, 0}
 };
@@ -61,6 +63,10 @@ static void print_usage(char *tool)
 	printf("\t--hash             Print the SRK(Public key) hash.\n");
 	printf("\t--srkh-file <file> Write the SRK hash as the SRKH_0..SRKH_7\n");
 	printf("\t                   fields of a gen_fusescr input file\n");
+	printf("\t--srkh-le          With --srkh-file, byte swap each SRKH word\n");
+	printf("\t                   and add le:, for a little endian SFP\n");
+	printf("\t--srkh-be          With --srkh-file, add be:, for a big\n");
+	printf("\t                   endian SFP\n");
 	printf("\t--img_hash         Header is generated without Signature.\n");
 	printf("\t                   Image Hash is stored in separate file.\n");
 	printf("\t--help             Show the Help for Tool Usage.\n");
@@ -564,7 +570,12 @@ int create_srkh_file(void)
 {
 	int i;
 	FILE *fp;
-	uint32_t word;
+	const uint8_t *b;
+
+	if (gd.option_srkh_le && gd.option_srkh_be) {
+		printf("\nError: --srkh-le and --srkh-be cannot be used together\n");
+		return FAILURE;
+	}
 
 	fp = fopen(gd.srkh_file_name, "w");
 	if (fp == NULL) {
@@ -572,8 +583,16 @@ int create_srkh_file(void)
 		return FAILURE;
 	}
 	for (i = 0; i < SHA256_DIGEST_LENGTH / sizeof(uint32_t); i++) {
-		memcpy(&word, gd.srk_hash + i * sizeof(uint32_t), sizeof(word));
-		fprintf(fp, "SRKH_%d=%08x\n", i, htonl(word));
+		b = gd.srk_hash + i * sizeof(uint32_t);
+		if (gd.option_srkh_le)
+			fprintf(fp, "SRKH_%d=le:%02x%02x%02x%02x\n", i,
+				b[3], b[2], b[1], b[0]);
+		else if (gd.option_srkh_be)
+			fprintf(fp, "SRKH_%d=be:%02x%02x%02x%02x\n", i,
+				b[0], b[1], b[2], b[3]);
+		else
+			fprintf(fp, "SRKH_%d=%02x%02x%02x%02x\n", i,
+				b[0], b[1], b[2], b[3]);
 	}
 	if (fclose(fp) != 0) {
 		printf("Error in Writing to file %s\n", gd.srkh_file_name);
