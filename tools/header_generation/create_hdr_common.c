@@ -394,7 +394,7 @@ int create_hdr(int argc, char **argv)
  ***************************************************************************/
 int create_srk_calc_hash(uint32_t max_keys)
 {
-	int i, ret;
+	int i, pri, ret;
 	uint32_t key_len;
 	uint8_t ctx[CRYPTO_HASH_CTX_SIZE];
 
@@ -415,7 +415,8 @@ int create_srk_calc_hash(uint32_t max_keys)
 	}
 
 	if (gd.option_img_hash == 0 && gd.option_srk_hash == 0) {
-		if (gd.num_srk_entries != gd.num_pri_key) {
+		if (gd.num_pri_key != 1 &&
+		    gd.num_pri_key != gd.num_srk_entries) {
 			printf("Public and Private Key Count Mismatch\n");
 			return FAILURE;
 		}
@@ -433,6 +434,22 @@ int create_srk_calc_hash(uint32_t max_keys)
 			gd.key_table[i].key_len = htonl(key_len);
 		if (ret != SUCCESS)
 			break;
+		if (gd.num_pri_key == gd.num_srk_entries)
+			pri = i;
+		else if (i == gd.srk_sel - 1)
+			pri = 0;
+		else
+			pri = -1;
+
+		if (gd.option_img_hash == 0 && gd.option_srk_hash == 0 &&
+		    pri >= 0 &&
+		    crypto_pri_matches_pub(gd.pri_fname[pri],
+					   gd.key_table[i].pkey,
+					   key_len) != SUCCESS) {
+			printf("PRI_KEY %s does not match PUB_KEY %s (key %d)\n",
+			       gd.pri_fname[pri], gd.pub_fname[i], i + 1);
+			return FAILURE;
+		}
 	}
 
 	/* Update the size of SRK Table */
@@ -497,8 +514,10 @@ int parse_input_file(char **list, uint32_t num_list)
 int calculate_signature(void)
 {
 	int ret;
+	uint32_t pri = (gd.num_pri_key == 1) ? 0 : gd.srk_sel - 1;
+
 	ret = crypto_rsa_sign(gd.img_hash, SHA256_DIGEST_LENGTH,
-		gd.rsa_sign, &gd.rsa_size, gd.pri_fname[gd.srk_sel - 1]);
+		gd.rsa_sign, &gd.rsa_size, gd.pri_fname[pri]);
 	if (ret != SUCCESS)
 		printf("Error in Signing\n");
 
