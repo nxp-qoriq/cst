@@ -30,6 +30,7 @@ OTPMK_6=
 OTPMK_7=
 ---------------------------------------------------
 # Super root key hash [Optional]
+# Optional prefix le: or be:, byte order of the SFP the words are written for
 SRKH_0=
 SRKH_1=
 SRKH_2=

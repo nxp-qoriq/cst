@@ -127,6 +127,13 @@ struct ap_file_t {
 	uint32_t offset;
 };
 
+enum sfp_order {
+	SFP_ORDER_UNSET = 0,
+	SFP_ORDER_NONE,
+	SFP_ORDER_LE,
+	SFP_ORDER_BE,
+};
+
 struct g_data_t {
 	char *input_file;
 
@@ -247,6 +254,7 @@ struct g_data_t {
 	int povdd_gpio;
 	uint32_t otpmk[8];
 	uint32_t srkh[8];
+	enum sfp_order srkh_order;
 	uint32_t dcv[2];
 	uint32_t drv[2];
 	uint16_t mc_era;
