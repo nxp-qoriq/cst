@@ -207,6 +207,32 @@ exit:
 	return ret;
 }
 
+static int check_order_srkh(enum cfg_taal ta)
+{
+	enum sfp_order sfp = sfp_order_of(ta);
+
+	if (gd.srkh_order == SFP_ORDER_UNSET || sfp == SFP_ORDER_NONE)
+		return SUCCESS;
+
+	if (gd.srkh_order == SFP_ORDER_NONE) {
+		if (sfp == SFP_ORDER_LE)
+			printf("\nWarning: the SRKH words printed by CST must be"
+				" byte swapped for the little endian SFP of"
+				" PLATFORM, prefix them with le: once swapped\n");
+		return SUCCESS;
+	}
+
+	if (gd.srkh_order != sfp) {
+		printf("\nError: SRKH words are for a %s endian SFP, the SFP"
+		       " of PLATFORM is %s endian\n",
+		       (gd.srkh_order == SFP_ORDER_LE) ? "little" : "big",
+		       (sfp == SFP_ORDER_LE) ? "little" : "big");
+		return FAILURE;
+	}
+
+	return SUCCESS;
+}
+
 int main(int argc, char **argv)
 {
 	enum cfg_taal cfg_taal;
@@ -258,6 +284,11 @@ int main(int argc, char **argv)
 	/* Parse input file and populate gd structure */
 	gd.hton_flag = 1;
 	ret = parse_input_file(parse_list, NUM_PARSE_LIST);
+	if (ret != SUCCESS)
+		return ret;
+
+	/* Check the SRKH le:/be: prefix against the SFP of PLATFORM */
+	ret = check_order_srkh(cfg_taal);
 	if (ret != SUCCESS)
 		return ret;
 

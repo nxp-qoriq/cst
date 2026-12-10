@@ -30,6 +30,9 @@ OTPMK_6=
 OTPMK_7=
 ---------------------------------------------------
 # Super root key hash [Optional]
+# Optional prefix le: or be:
+#le: words byte swapped from the CST --hash print, for a little endian SFP
+#be: words as printed, for a big endian SFP
 SRKH_0=
 SRKH_1=
 SRKH_2=
