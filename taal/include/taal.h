@@ -28,6 +28,8 @@
 #ifndef _TAAL_H_
 #define _TAAL_H_
 
+#include <global.h>
+
 enum cfg_taal {
 	TA_1_X_PBL = 0,		/* P4080, P3041, P5020, P5040 */
 	TA_1_X_NONPBL,		/* P1010, BSC9132 */
@@ -72,5 +74,7 @@ int taal_dump_header(enum cfg_taal);
 
 /* Get TA from File */
 enum cfg_taal get_ta_from_file(char *file_name);
+
+enum sfp_order sfp_order_of(enum cfg_taal ta);
 
 #endif
