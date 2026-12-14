@@ -279,6 +279,70 @@ out:
 }
 
 /***************************************************************************
+ * Function	:	crypto_pri_matches_pub
+ * Arguments	:	fname_pri - Private Key File Name
+ *			key_ptr - Public key as filled by crypto_extract_pub_key
+ *			len - Length of key_ptr (modulus then exponent)
+ * Return	:	SUCCESS if the private key has the same modulus, else
+ *			FAILURE
+ * Description	:	Check that a private key belongs to a public key.
+ ***************************************************************************/
+int crypto_pri_matches_pub(char *fname_pri, uint8_t *key_ptr, uint32_t len)
+{
+	FILE *fp;
+	EVP_PKEY *pri_key;
+	BIGNUM *n_pub;
+	int ret = FAILURE;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	BIGNUM *n_pri = NULL;
+#else
+	RSA *rsa;
+	const BIGNUM *n_pri;
+#endif
+
+	fp = fopen(fname_pri, "r");
+	if (fp == NULL) {
+		fprintf(stderr, "Error in file opening %s:\n", fname_pri);
+		return FAILURE;
+	}
+
+	pri_key = PEM_read_PrivateKey(fp, NULL, NULL, NULL);
+	fclose(fp);
+	if (pri_key == NULL) {
+		fprintf(stderr, "Error in key reading %s:\n", fname_pri);
+		return FAILURE;
+	}
+
+	n_pub = BN_bin2bn(key_ptr, len / 2, NULL);
+	if (n_pub == NULL)
+		goto out;
+
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	if (EVP_PKEY_get_bn_param(pri_key, OSSL_PKEY_PARAM_RSA_N,
+				  &n_pri) == 1 &&
+	    BN_cmp(n_pri, n_pub) == 0)
+		ret = SUCCESS;
+	BN_free(n_pri);
+#else
+	rsa = EVP_PKEY_get1_RSA(pri_key);
+	if (rsa != NULL) {
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+		n_pri = rsa->n;
+#else
+		RSA_get0_key(rsa, &n_pri, NULL, NULL);
+#endif
+		if (BN_cmp(n_pri, n_pub) == 0)
+			ret = SUCCESS;
+		RSA_free(rsa);
+	}
+#endif
+	BN_free(n_pub);
+out:
+	EVP_PKEY_free(pri_key);
+	return ret;
+}
+
+/***************************************************************************
  * Function	:	crypto_print_attribution
  * Arguments	:	None
  * Return	:	Void
