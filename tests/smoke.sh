@@ -67,6 +67,29 @@ run_hdr pbi_ta3   rcw_sec.bin    uni_pbi    input_files/uni_pbi/lx2160/input_pbi
 grep -qE '^[0-9a-f]{64}$' srk_hash.log || fail "--hash did not print a 64 hex digit SRK hash"
 pass "--hash prints SRK hash"
 
+# --srkh-file writes the SRKH fields for the SFP of PLATFORM, gen_fusescr checks them
+srkh_fuse() {
+	local input=$1 template=$2
+	./uni_sign --hash --srkh-file srkh.txt "$input" > srkh.log 2>&1 || { cat srkh.log; fail "--srkh-file $input"; }
+	grep -v '^SRKH_' "input_files/gen_fusescr/$template/input_fuse_file" > input_fuse_srkh
+	cat srkh.txt >> input_fuse_srkh
+	rm -f fuse_scr.bin
+	./gen_fusescr input_fuse_srkh > fuse_srkh.log 2>&1
+}
+srkh_fuse input_files/uni_sign/lx2160/input_kernel_secure ls2088_1088 || { cat fuse_srkh.log; fail "gen_fusescr with little endian SRKH words"; }
+[ "$(grep -cE '^SRKH_[0-7]=le:[0-9a-f]{8}$' srkh.txt)" = 8 ] || fail "srkh.txt: 8 le: words expected"
+hash=$(grep -E '^[0-9a-f]{64}$' srkh.log)
+[ "$(od -An -tx1 -j44 -N32 fuse_scr.bin | tr -d ' \n')" = "$hash" ] || fail "fuse_scr.bin SRKH is not the SRK hash"
+pass "--srkh-file, little endian SFP: fuse_scr.bin carries the SRK hash"
+srkh_fuse input_files/uni_sign/ls104x_1012/input_bootscript_secure ls104x_1012 || { cat fuse_srkh.log; fail "gen_fusescr with big endian SRKH words"; }
+for i in 0 1 2 3 4 5 6 7; do
+	want=$(grep -oE "SFP SRKHR$i = [0-9a-f]{8}" srkh.log | cut -d' ' -f4)
+	grep -qx "SRKH_$i=be:$want" srkh.txt || fail "srkh.txt: SRKH_$i differs from be: SFP SRKHR$i"
+done
+pass "--srkh-file, big endian SFP: the words as printed"
+srkh_fuse input_files/uni_sign/lx2160/input_kernel_secure ls104x_1012 && fail "gen_fusescr took little endian SRKH words for a big endian SFP"
+pass "gen_fusescr refuses SRKH words made for another SFP"
+
 # Two step flow: --img_hash, gen_sign, sign_embed
 cp hdr_bs.out hdr_bs.ref
 ./uni_sign --img_hash input_files/uni_sign/ls104x_1012/input_bootscript_secure > two_step.log 2>&1
@@ -91,6 +114,31 @@ if openssl version | grep -qE '^OpenSSL ([3-9]|[1-9][0-9])\.'; then
 	cmp hdr_bs.ref hdr_bs.out || fail "SPKI public key gives a different header"
 	pass "SubjectPublicKeyInfo public key accepted"
 fi
+
+for i in 1 2 3; do
+        ./gen_keys -k srk$i.pub -p srk$i.pri 2048 > /dev/null
+done
+srk_input() {
+        sed -e 's/^PUB_KEY=.*/PUB_KEY=srk1.pub,srk2.pub,srk3.pub/' \
+            -e 's/^KEY_SELECT=.*/KEY_SELECT=2/' \
+            -e "s/^PRI_KEY=.*/PRI_KEY=$1/" \
+                input_files/uni_pbi/lx2160/input_pbi_flexspi_nor_secure > input_srk
+}
+srk_input srk2.pri
+./uni_pbi input_srk > srk_sel.log 2>&1 || { cat srk_sel.log; fail "single PRI_KEY at KEY_SELECT"; }
+pass "single PRI_KEY at KEY_SELECT=2 of 3 SRKs"
+srk_input srk1.pri
+if ./uni_pbi input_srk > srk_bad.log 2>&1; then
+        fail "PRI_KEY not matching KEY_SELECT was accepted"
+fi
+grep -q "does not match" srk_bad.log || { cat srk_bad.log; fail "no mismatch error"; }
+pass "PRI_KEY not matching KEY_SELECT rejected"
+srk_input srk2.pri,srk1.pri,srk3.pri
+if ./uni_pbi input_srk > srk_nn.log 2>&1; then
+        fail "swapped PRI_KEY list was accepted"
+fi
+grep -q "does not match" srk_nn.log || { cat srk_nn.log; fail "no mismatch error for swapped list"; }
+pass "swapped PRI_KEY list rejected"
 
 # Other tools
 ./gen_fusescr input_files/gen_fusescr/ls104x_1012/input_fuse_file > fuse.log 2>&1 || { cat fuse.log; fail "gen_fusescr"; }

@@ -40,6 +40,7 @@
 #include <openssl/rsa.h>
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
 #include <openssl/core_names.h>
+#include <openssl/param_build.h>
 #endif
 
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
@@ -186,6 +187,105 @@ out:
 }
 
 /***************************************************************************
+ * Function	:	rsa_pub_from_bin
+ * Arguments	:	modulus, exponent - big endian, mod_len bytes each
+ * Return	:	EVP_PKEY or NULL
+ * Description	:	Build an RSA public key from an SRK table entry
+ ***************************************************************************/
+static EVP_PKEY *rsa_pub_from_bin(const uint8_t *modulus,
+				  const uint8_t *exponent, uint32_t mod_len)
+{
+	EVP_PKEY *pkey = NULL;
+	BIGNUM *n, *e;
+
+	n = BN_bin2bn(modulus, mod_len, NULL);
+	e = BN_bin2bn(exponent, mod_len, NULL);
+	if (n == NULL || e == NULL)
+		goto out;
+
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	{
+		OSSL_PARAM_BLD *bld = OSSL_PARAM_BLD_new();
+		OSSL_PARAM *params = NULL;
+		EVP_PKEY_CTX *ctx = NULL;
+
+		if (bld == NULL ||
+		    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, n) != 1 ||
+		    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, e) != 1 ||
+		    (params = OSSL_PARAM_BLD_to_param(bld)) == NULL ||
+		    (ctx = EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL)) == NULL ||
+		    EVP_PKEY_fromdata_init(ctx) != 1 ||
+		    EVP_PKEY_fromdata(ctx, &pkey, EVP_PKEY_PUBLIC_KEY,
+				      params) != 1)
+			pkey = NULL;
+		EVP_PKEY_CTX_free(ctx);
+		OSSL_PARAM_free(params);
+		OSSL_PARAM_BLD_free(bld);
+	}
+#else
+	{
+		RSA *rsa = RSA_new();
+
+		if (rsa == NULL)
+			goto out;
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+		rsa->n = n;
+		rsa->e = e;
+#else
+		if (RSA_set0_key(rsa, n, e, NULL) != 1) {
+			RSA_free(rsa);
+			goto out;
+		}
+#endif
+		n = e = NULL;
+		pkey = EVP_PKEY_new();
+		if (pkey == NULL || EVP_PKEY_assign_RSA(pkey, rsa) != 1) {
+			RSA_free(rsa);
+			EVP_PKEY_free(pkey);
+			pkey = NULL;
+		}
+	}
+#endif
+out:
+	BN_free(n);
+	BN_free(e);
+	return pkey;
+}
+
+/***************************************************************************
+ * Function	:	crypto_rsa_verify
+ * Arguments	:	img_hash, len - SHA256 digest
+ *			rsa_sign, rsa_len - PKCS#1 v1.5 signature
+ *			modulus, exponent, mod_len - public key, SRK layout
+ * Return	:	SUCCESS when the signature verifies, FAILURE otherwise
+ ***************************************************************************/
+int crypto_rsa_verify(const void *img_hash, uint32_t len,
+		const void *rsa_sign, uint32_t rsa_len,
+		const uint8_t *modulus, const uint8_t *exponent,
+		uint32_t mod_len)
+{
+	int ret = FAILURE;
+	EVP_PKEY *pub_key;
+	EVP_PKEY_CTX *pctx;
+
+	pub_key = rsa_pub_from_bin(modulus, exponent, mod_len);
+	if (pub_key == NULL)
+		return FAILURE;
+
+	pctx = EVP_PKEY_CTX_new(pub_key, NULL);
+	if (pctx != NULL &&
+	    EVP_PKEY_verify_init(pctx) == 1 &&
+	    EVP_PKEY_CTX_set_rsa_padding(pctx, RSA_PKCS1_PADDING) == 1 &&
+	    EVP_PKEY_CTX_set_signature_md(pctx, EVP_sha256()) == 1 &&
+	    EVP_PKEY_verify(pctx, rsa_sign, rsa_len, img_hash, len) == 1)
+		ret = SUCCESS;
+
+	EVP_PKEY_CTX_free(pctx);
+	EVP_PKEY_free(pub_key);
+	return ret;
+}
+
+/***************************************************************************
  * Function	:	crypto_extract_pub_key
  * Arguments	:	fname_pub - Public Key File Name
  *			len - Pointer to Length of public Key (to be updated)
@@ -275,6 +375,70 @@ out:
 #else
 	RSA_free(pub_key);
 #endif
+	return ret;
+}
+
+/***************************************************************************
+ * Function	:	crypto_pri_matches_pub
+ * Arguments	:	fname_pri - Private Key File Name
+ *			key_ptr - Public key as filled by crypto_extract_pub_key
+ *			len - Length of key_ptr (modulus then exponent)
+ * Return	:	SUCCESS if the private key has the same modulus, else
+ *			FAILURE
+ * Description	:	Check that a private key belongs to a public key.
+ ***************************************************************************/
+int crypto_pri_matches_pub(char *fname_pri, uint8_t *key_ptr, uint32_t len)
+{
+	FILE *fp;
+	EVP_PKEY *pri_key;
+	BIGNUM *n_pub;
+	int ret = FAILURE;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	BIGNUM *n_pri = NULL;
+#else
+	RSA *rsa;
+	const BIGNUM *n_pri;
+#endif
+
+	fp = fopen(fname_pri, "r");
+	if (fp == NULL) {
+		fprintf(stderr, "Error in file opening %s:\n", fname_pri);
+		return FAILURE;
+	}
+
+	pri_key = PEM_read_PrivateKey(fp, NULL, NULL, NULL);
+	fclose(fp);
+	if (pri_key == NULL) {
+		fprintf(stderr, "Error in key reading %s:\n", fname_pri);
+		return FAILURE;
+	}
+
+	n_pub = BN_bin2bn(key_ptr, len / 2, NULL);
+	if (n_pub == NULL)
+		goto out;
+
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	if (EVP_PKEY_get_bn_param(pri_key, OSSL_PKEY_PARAM_RSA_N,
+				  &n_pri) == 1 &&
+	    BN_cmp(n_pri, n_pub) == 0)
+		ret = SUCCESS;
+	BN_free(n_pri);
+#else
+	rsa = EVP_PKEY_get1_RSA(pri_key);
+	if (rsa != NULL) {
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+		n_pri = rsa->n;
+#else
+		RSA_get0_key(rsa, &n_pri, NULL, NULL);
+#endif
+		if (BN_cmp(n_pri, n_pub) == 0)
+			ret = SUCCESS;
+		RSA_free(rsa);
+	}
+#endif
+	BN_free(n_pub);
+out:
+	EVP_PKEY_free(pri_key);
 	return ret;
 }
 
