@@ -92,6 +92,31 @@ if openssl version | grep -qE '^OpenSSL ([3-9]|[1-9][0-9])\.'; then
 	pass "SubjectPublicKeyInfo public key accepted"
 fi
 
+for i in 1 2 3; do
+        ./gen_keys -k srk$i.pub -p srk$i.pri 2048 > /dev/null
+done
+srk_input() {
+        sed -e 's/^PUB_KEY=.*/PUB_KEY=srk1.pub,srk2.pub,srk3.pub/' \
+            -e 's/^KEY_SELECT=.*/KEY_SELECT=2/' \
+            -e "s/^PRI_KEY=.*/PRI_KEY=$1/" \
+                input_files/uni_pbi/lx2160/input_pbi_flexspi_nor_secure > input_srk
+}
+srk_input srk2.pri
+./uni_pbi input_srk > srk_sel.log 2>&1 || { cat srk_sel.log; fail "single PRI_KEY at KEY_SELECT"; }
+pass "single PRI_KEY at KEY_SELECT=2 of 3 SRKs"
+srk_input srk1.pri
+if ./uni_pbi input_srk > srk_bad.log 2>&1; then
+        fail "PRI_KEY not matching KEY_SELECT was accepted"
+fi
+grep -q "does not match" srk_bad.log || { cat srk_bad.log; fail "no mismatch error"; }
+pass "PRI_KEY not matching KEY_SELECT rejected"
+srk_input srk2.pri,srk1.pri,srk3.pri
+if ./uni_pbi input_srk > srk_nn.log 2>&1; then
+        fail "swapped PRI_KEY list was accepted"
+fi
+grep -q "does not match" srk_nn.log || { cat srk_nn.log; fail "no mismatch error for swapped list"; }
+pass "swapped PRI_KEY list rejected"
+
 # Other tools
 ./gen_fusescr input_files/gen_fusescr/ls104x_1012/input_fuse_file > fuse.log 2>&1 || { cat fuse.log; fail "gen_fusescr"; }
 [ -s fuse_scr.bin ] || fail "fuse_scr.bin not created"
