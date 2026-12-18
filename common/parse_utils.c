@@ -429,6 +429,28 @@ int find_cfw_from_file(char *file_name)
 	return SUCCESS;
 }
 
+static uint32_t parse_srkh_word(char *str)
+{
+	enum sfp_order o = SFP_ORDER_NONE;
+
+	if (strncmp(str, "le:", 3) == 0) {
+		o = SFP_ORDER_LE;
+		str += 3;
+	} else if (strncmp(str, "be:", 3) == 0) {
+		o = SFP_ORDER_BE;
+		str += 3;
+	}
+
+	if (gd.srkh_order == SFP_ORDER_UNSET) {
+		gd.srkh_order = o;
+	} else if (gd.srkh_order != o) {
+		printf("Error: the SRKH words do not all have the same le:/be: prefix\n");
+		exit(EXIT_FAILURE);
+	}
+
+	return STR_TO_UL(str, 16);
+}
+
 int fill_gd_input_file(char *field_name, FILE *fp)
 {
 	int i, ret = SUCCESS;
@@ -933,56 +955,56 @@ int fill_gd_input_file(char *field_name, FILE *fp)
 
 	case FIELD_SRKH_0:
 		if (file_field.count == 1) {
-			gd.srkh[0] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[0] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
 
 	case FIELD_SRKH_1:
 		if (file_field.count == 1) {
-			gd.srkh[1] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[1] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
 
 	case FIELD_SRKH_2:
 		if (file_field.count == 1) {
-			gd.srkh[2] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[2] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
 
 	case FIELD_SRKH_3:
 		if (file_field.count == 1) {
-			gd.srkh[3] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[3] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
 
 	case FIELD_SRKH_4:
 		if (file_field.count == 1) {
-			gd.srkh[4] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[4] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
 
 	case FIELD_SRKH_5:
 		if (file_field.count == 1) {
-			gd.srkh[5] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[5] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
 
 	case FIELD_SRKH_6:
 		if (file_field.count == 1) {
-			gd.srkh[6] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[6] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
 
 	case FIELD_SRKH_7:
 		if (file_field.count == 1) {
-			gd.srkh[7] = STR_TO_UL(file_field.value[0], 16);
+			gd.srkh[7] = parse_srkh_word(file_field.value[0]);
 			gd.flags |= (0x1 << FLAG_SRKH_SHIFT);
 		}
 		break;
