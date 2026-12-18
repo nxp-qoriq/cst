@@ -301,3 +301,17 @@ enum cfg_taal get_ta_from_file(char *file_name)
 	fclose(fp);
 	return TA_UNKNOWN_MAX;
 }
+
+enum sfp_order sfp_order_of(enum cfg_taal ta)
+{
+	switch (ta) {
+	case TA_3_0:
+	case TA_3_1:
+	case TA_3_2:
+		return SFP_ORDER_LE;
+	case TA_2_1_ARM8:
+		return SFP_ORDER_BE;
+	default:
+		return SFP_ORDER_NONE;
+	}
+}
