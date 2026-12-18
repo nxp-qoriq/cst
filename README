@@ -12,8 +12,14 @@ CST tool providing the following tools:
 3. Signature Geneartion
 	- gen_sign
 	- sign_embed
+4. Verification
+	- cst_verify (trust architecture 3.x only)
 
 Wrapper scripts for invoking the Header creation tools have also been provided:
 1. uni_pbi (create_hdr_pbi)
 2. uni_sign (create_hdr_isbc and create_hdr_esbc)
 3. uni_cfsign (creat_hdr_cf)
+
+Optional parts of cst_verify, chosen at build time with auto, yes or no:
+	WITH_JSON	--json report, with json-c
+With auto, the default, a part is built when pkg-config finds its library.
